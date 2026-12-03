@@ -91,10 +91,19 @@ FROM `meter_readings`;
 | `uv run setup-tables` | Submits `sql/*.sql` in order and waits for each. Deploy runs it; safe to run again. |
 | `uv run setup-tables --drop` | Drops both tables (with their topics and schemas) first. |
 | `uv run pipeline` | Submits `pipeline/*.sql` in order: features, signals, model, agent, decisions. `--reset` rebuilds, `--drop` removes. |
+| `uv run dashboard` | Live dashboard at http://localhost:8002: the five houses, what Flink flagged, what the agent decided. `--mock` runs it offline with no keys. |
 | `uv run meter-sim --loop` | Replays the morning until Ctrl-C. |
 | `uv run meter-sim --seconds-per-minute 2` | Slower clock: a 10.5-minute morning. |
 | `uv run meter-sim --seed 7` | Different noise, same scenarios. |
 | `uv run pytest` | Checks the scenarios and that the SQL matches the code. |
+
+## Dashboard
+
+`uv run dashboard` opens a live view in your browser: one card per house with its load against the
+sanctioned limit, the signals Flink raised, and the agent's decisions with the SMS it would send
+and a running count of how many alerts it avoided. It reads the topics with the keys in `.env` and
+only consumes, so it costs no Flink compute. The detection and agent panels stay locked until
+`uv run pipeline` has produced data. To see it without a deployment, run `uv run dashboard --mock`.
 
 ## Data model
 
@@ -144,6 +153,7 @@ energy_guardian/
   households.py       the five houses: profile and what each does today
   simulator.py        uv run meter-sim
   pipeline.py         uv run pipeline
+  dashboard/          uv run dashboard (FastAPI, websocket, static page)
   setup_tables.py     uv run setup-tables
   config.py           reads .env (written by deploy)
 tests/                uv run pytest

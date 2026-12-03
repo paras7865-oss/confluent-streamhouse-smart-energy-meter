@@ -12,6 +12,8 @@ dependencies = [
     "python-dotenv>=1.0.0,<2.0",
     "requests>=2.31.0",
     "confluent-kafka[avro,schema-registry]>=2.4.0",
+    "fastapi>=0.110.0,<1.0",
+    "uvicorn[standard]>=0.29.0,<1.0",
 ]
 
 [dependency-groups]
@@ -23,6 +25,7 @@ destroy = "energy_guardian.destroy:main"
 setup-tables = "energy_guardian.setup_tables:main"
 pipeline = "energy_guardian.pipeline:main"
 meter-sim = "energy_guardian.simulator:main"
+dashboard = "energy_guardian.dashboard.app:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["energy_guardian"]

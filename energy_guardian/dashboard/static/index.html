@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Energy Guardian</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M4 16h6l3-9 6 18 3-9h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Energy Guardian</h1>
+        <p>Five smart meters, judged as they report</p>
+      </div>
+    </div>
+    <div class="clock" aria-live="off">
+      <span class="clock-label">Time at the houses</span>
+      <span class="clock-value" id="clock">--:--</span>
+    </div>
+    <div class="feed" id="feed" data-state="waiting">
+      <span class="feed-dot" aria-hidden="true"></span>
+      <span id="feed-text">Connecting</span>
+    </div>
+  </header>
+
+  <div class="alert" id="alert" hidden role="alert"></div>
+
+  <main>
+    <section class="houses" id="houses" aria-label="Houses">
+      <p class="empty" id="houses-empty">Waiting for the first meter readings. Start them with <code>uv run meter-sim</code>.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="detect-title">
+      <div class="panel-head">
+        <h2 id="detect-title">Anomaly detection</h2>
+        <p>What Flink flagged, newest first</p>
+      </div>
+      <div class="panel-body" id="detect-body">
+        <div class="locked" id="detect-locked">
+          <strong>Nothing detected yet</strong>
+          <span>This fills in once the pipeline is running. Run <code>uv run pipeline</code>, then <code>uv run meter-sim</code>.</span>
+        </div>
+        <table class="signals" id="signals" hidden>
+          <thead>
+            <tr><th>Time</th><th>Meter</th><th>Signals</th><th class="num">Power</th><th class="num">Expected at most</th></tr>
+          </thead>
+          <tbody id="signals-rows"></tbody>
+        </table>
+        <p class="quiet" id="signals-quiet" hidden>Detection is running. No load has needed a second look yet.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="agent-title">
+      <div class="panel-head">
+        <h2 id="agent-title">Energy Guardian agent</h2>
+        <p>What each signal means for the house</p>
+      </div>
+      <div class="tally" id="tally" hidden>
+        <div class="tally-bar" id="tally-bar" role="img" aria-label="Share of decisions"></div>
+        <dl class="tally-counts">
+          <div class="t-ignore"><dt>Ignored</dt><dd id="n-ignore">0</dd></div>
+          <div class="t-notify"><dt>Household notified</dt><dd id="n-notify">0</dd></div>
+          <div class="t-flag"><dt>Flagged to utility</dt><dd id="n-flag">0</dd></div>
+        </dl>
+        <p class="tally-note" id="tally-note"></p>
+      </div>
+      <div class="panel-body" id="agent-body">
+        <div class="locked" id="agent-locked">
+          <strong>No decisions yet</strong>
+          <span>The agent answers a few seconds after each signal. If the pipeline is not built yet, run <code>uv run pipeline</code>.</span>
+        </div>
+        <ol class="decisions" id="decisions" hidden></ol>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

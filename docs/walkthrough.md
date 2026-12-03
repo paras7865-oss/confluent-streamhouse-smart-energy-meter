@@ -105,6 +105,20 @@ FROM `energy_actions`
 WHERE decision <> 'IGNORE';
 ```
 
+### See it on the dashboard
+
+In another terminal:
+
+```bash
+uv run dashboard
+```
+
+It opens http://localhost:8002 with one card per house (load against the sanctioned limit, power
+ratio, known appliances, latest decision), the signals Flink raised, and the agent's decisions
+newest first, each with its reason and the SMS to the household. The count at the top of the agent
+panel is the pitch: how many signals needed nobody's attention. Leave it open while the morning
+plays. No deployment at hand? `uv run dashboard --mock` plays the same morning offline.
+
 ## 5. Lightning Tables
 
 In the Console, open **Topics**, select your environment and cluster, and click **+ Enable** in the
