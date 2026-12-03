@@ -21,6 +21,7 @@ dev = ["pytest>=8.0.0"]
 deploy = "energy_guardian.deploy:main"
 destroy = "energy_guardian.destroy:main"
 setup-tables = "energy_guardian.setup_tables:main"
+pipeline = "energy_guardian.pipeline:main"
 meter-sim = "energy_guardian.simulator:main"
 
 [tool.hatch.build.targets.wheel]

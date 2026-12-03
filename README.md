@@ -3,8 +3,9 @@
 Smart-meter readings for five houses, streamed into Confluent Cloud in real time, for a streaming
 agent to judge: is this spike a geyser doing its usual job, a penalty risk, or a tampered meter?
 
-This first slice is the data foundation: the topics, tables and schemas, the house profiles, and
-the live meter feed. Feature extraction, anomaly detection, the agent and Lightning Tables build on it.
+Flink detects the anomalies (`ML_DETECT_ANOMALIES` plus two SQL rules); a streaming agent judges each
+one against the house's profile and decides `IGNORE`, `NOTIFY_HOUSEHOLD` or `FLAG_UTILITY`.
+The step-by-step guide is [docs/walkthrough.md](docs/walkthrough.md).
 
 It follows the layout of Confluent's
 [quickstart-streamhouse](https://github.com/confluentinc/quickstart-streamhouse) pit-decisions lab:
@@ -26,8 +27,11 @@ You do not create or paste any API keys.
 ```bash
 confluent login             # only needed once; deploy starts it for you if you are signed out
 uv run deploy               # about 10 minutes: environment, cluster, Flink pool, keys, tables, profiles
-uv run meter-sim            # streams one morning, 05:30-10:00, in 4.5 minutes
+uv run pipeline             # features, signals, model, agent, decisions
+uv run meter-sim            # streams one morning, 04:45-10:00, in about 5 minutes
 ```
+
+Then query `energy_actions` in the Flink SQL workspace; see the [walkthrough](docs/walkthrough.md).
 
 `uv run deploy` works from your `confluent login` session:
 
@@ -86,8 +90,9 @@ FROM `meter_readings`;
 | `uv run destroy` | Deletes what deploy created and the local `.env`. An existing environment is kept. |
 | `uv run setup-tables` | Submits `sql/*.sql` in order and waits for each. Deploy runs it; safe to run again. |
 | `uv run setup-tables --drop` | Drops both tables (with their topics and schemas) first. |
+| `uv run pipeline` | Submits `pipeline/*.sql` in order: features, signals, model, agent, decisions. `--reset` rebuilds, `--drop` removes. |
 | `uv run meter-sim --loop` | Replays the morning until Ctrl-C. |
-| `uv run meter-sim --seconds-per-minute 2` | Slower clock: a 9-minute morning. |
+| `uv run meter-sim --seconds-per-minute 2` | Slower clock: a 10.5-minute morning. |
 | `uv run meter-sim --seed 7` | Different noise, same scenarios. |
 | `uv run pytest` | Checks the scenarios and that the SQL matches the code. |
 
@@ -111,14 +116,14 @@ An honest meter reports `power_w / (voltage_v * current_a)` of about 0.95.
 
 ## The morning
 
-One real second is one minute at the houses. Apart from M003's overnight AC, nothing switches on
-before 06:00, which gives anomaly detection 30 quiet readings per meter to learn from.
+One real second is one minute at the houses, from 04:45 to 10:00. Apart from M003's overnight AC,
+nothing switches on before 06:00, which gives anomaly detection 75 quiet seconds to learn from.
 
 | Meter | What happens | Expected decision |
 |---|---|---|
 | M001 | Geyser 06:00-06:40 and a microwave at 07:30, both in usual hours | `IGNORE` |
 | M002 | Geyser left on 06:00-09:30 (usual: 06:00-06:45) | `NOTIFY_HOUSEHOLD` |
-| M003 | AC + geyser + iron reach about 4.8 kW at 07:00-07:30; sanctioned load is 3 kW | `NOTIFY_HOUSEHOLD` |
+| M003 | Overnight AC, then geyser and iron: about 4.8 kW at 07:00-07:30; sanctioned load is 3 kW | `NOTIFY_HOUSEHOLD` |
 | M004 | From 07:00 the meter reports 30% of the real load (ratio about 0.29) | `FLAG_UTILITY` |
 | M005 | Fridge and lights only | no signals |
 
@@ -130,12 +135,15 @@ The houses are defined once, in `energy_guardian/households.py`. After editing a
 ```
 terraform/core/       environment, cluster, Flink pool, service accounts, API keys
 sql/                  Flink DDL and the profile seed, run in name order
+pipeline/             detection, the agent and its decisions, run in name order
+docs/walkthrough.md   the guide, start to finish
 energy_guardian/
   deploy.py           uv run deploy
   destroy.py          uv run destroy
   infra.py            Confluent CLI and Terraform helpers
   households.py       the five houses: profile and what each does today
   simulator.py        uv run meter-sim
+  pipeline.py         uv run pipeline
   setup_tables.py     uv run setup-tables
   config.py           reads .env (written by deploy)
 tests/                uv run pytest

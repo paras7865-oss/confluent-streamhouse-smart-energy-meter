@@ -1,7 +1,7 @@
 """``meter-sim`` — stream smart-meter readings for five houses into `meter_readings`.
 
-Plays one morning (05:30-10:00 by default). One real second is one minute at the houses, so a
-morning takes 4.5 minutes; every tick produces one reading per meter. `event_time` is the real
+Plays one morning (04:45-10:00 by default). One real second is one minute at the houses, so a
+morning takes 5.25 minutes; every tick produces one reading per meter. `event_time` is the real
 wall clock (what Flink windows and watermarks on); `household_clock` is the time at the house
 (what the agent compares with each appliance's usual hours).
 
@@ -30,6 +30,10 @@ from energy_guardian.households import HOUSEHOLDS, Household, clock, minutes
 TOPIC = "meter_readings"
 NOMINAL_VOLTAGE = 230.0
 POWER_FACTOR = 0.95  # so an honest meter reports power / (voltage x current) of about 0.95
+# 75 quiet minutes before the first appliance at 06:00: the anomaly detector in pipeline/01 says
+# nothing for a meter's first 12 five-second windows.
+DEFAULT_START = "04:45"
+WINDOW_SEC = 5  # pipeline/01 groups readings into 5-second windows
 
 
 def real_load_w(house: Household, minute: int, rng: random.Random) -> float:
@@ -142,7 +146,8 @@ class PrintSink:
 
 def play(sink, start: str, end: str, seed: int, seconds_per_minute: float, quiet: bool) -> int:
     """Send one morning, paced against absolute deadlines so it never drifts. Returns readings sent."""
-    began = time.time()
+    # Start on a 5-second wall-clock boundary so a load switching on lands at the start of a Flink window.
+    began = time.time() if seconds_per_minute == 0 else math.ceil(time.time() / WINDOW_SEC) * WINDOW_SEC
     sent = 0
     for tick, (minute, readings) in enumerate(morning(start, end, seed)):
         wait = began + tick * seconds_per_minute - time.time()
@@ -161,14 +166,14 @@ def play(sink, start: str, end: str, seed: int, seconds_per_minute: float, quiet
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stream smart-meter readings for five houses into meter_readings")
-    parser.add_argument("--start", default="05:30", help="Time at the houses when the run starts (default 05:30)")
+    parser.add_argument("--start", default=DEFAULT_START, help=f"Time at the houses when the run starts (default {DEFAULT_START})")
     parser.add_argument("--end", default="10:00", help="Time at the houses when the run ends (default 10:00)")
     parser.add_argument(
         "--seconds-per-minute",
         type=float,
         default=1.0,
         metavar="N",
-        help="Real seconds per minute at the houses (default 1: a 4.5-minute morning)",
+        help="Real seconds per minute at the houses (default 1: a 5.25-minute morning)",
     )
     parser.add_argument("--seed", type=int, default=42, help="Seed for the reading noise (default 42)")
     parser.add_argument("--loop", action="store_true", help="Replay the morning until Ctrl-C")

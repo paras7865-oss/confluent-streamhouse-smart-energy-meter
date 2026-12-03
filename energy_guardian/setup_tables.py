@@ -63,8 +63,8 @@ class FlinkStatements:
         )
         self._run = int(time.time())
 
-    def submit(self, label: str, sql: str) -> str:
-        name = f"energy-guardian-{label}-{self._run}"
+    def submit(self, label: str, sql: str, name: str | None = None) -> str:
+        name = name or f"energy-guardian-{label}-{self._run}"
         body = {
             "name": name,
             "spec": {

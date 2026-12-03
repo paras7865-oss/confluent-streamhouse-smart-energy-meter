@@ -121,11 +121,11 @@ HOUSEHOLDS: tuple[Household, ...] = (
             Appliance("iron", 1000, "07:00", "07:30"),
         ),
         runs_today=(
-            Run("air conditioner", "05:30", "08:00"),
+            Run("air conditioner", "00:00", "08:00"),
             Run(GEYSER, "06:45", "07:30"),
             Run("iron", "07:00", "07:30"),
         ),
-        scenario="AC + geyser + iron together reach about 4.8 kW on a 3 kW sanctioned load",
+        scenario="AC on overnight until 08:00; with geyser and iron it reaches about 4.8 kW on a 3 kW sanctioned load",
         expected_decision="NOTIFY_HOUSEHOLD",
     ),
     Household(
