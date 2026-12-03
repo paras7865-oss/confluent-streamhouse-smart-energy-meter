@@ -3,7 +3,7 @@
 A real-time agent that watches household smart meters and decides what each unusual reading means:
 a geyser doing its usual job, a household about to be penalised, or a tampered meter.
 
-Built on Confluent Cloud with **Flink SQL**, a **Streaming Agent** and **Lightning Tables**.
+Built on Confluent Cloud with **Flink SQL**, a **Streaming Agent**.
 
 ![Energy Guardian dashboard: five house cards, the signals Flink flagged, and the agent's decisions](docs/images/dashboard.png)
 
