@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "energy-guardian"
+version = "0.1.0"
+description = "Energy Guardian: smart-meter readings on Confluent Cloud for a streaming agent to judge."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "python-dotenv>=1.0.0,<2.0",
+    "requests>=2.31.0",
+    "confluent-kafka[avro,schema-registry]>=2.4.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+setup-tables = "energy_guardian.setup_tables:main"
+meter-sim = "energy_guardian.simulator:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["energy_guardian"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
