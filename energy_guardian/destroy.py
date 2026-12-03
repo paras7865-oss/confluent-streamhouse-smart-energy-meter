@@ -1,0 +1,50 @@
+"""``destroy`` — remove everything `uv run deploy` created.
+
+  uv run destroy         # asks first
+  uv run destroy --yes
+
+Deletes the environment with its cluster, topics, tables, Flink pool, service accounts and API
+keys, then the Cloud API key deploy created and the local .env. Stop `meter-sim` first.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from energy_guardian import infra
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Remove the Energy Guardian deployment from Confluent Cloud")
+    parser.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+    args = parser.parse_args()
+
+    print("=== Energy Guardian: destroy ===")
+    if not infra.has_resources():
+        print("Nothing is deployed from this folder.")
+        return
+    if not infra.TFVARS.exists():
+        sys.exit(f"{infra.TFVARS} is missing, so Terraform has no API key. Run `uv run deploy` once, then destroy.")
+    if not args.yes and not infra.confirm("Delete the Energy Guardian environment and everything in it?"):
+        sys.exit("Cancelled. Nothing was deleted.")
+
+    if not (infra.terraform("init", "-input=false") and infra.terraform("destroy", "-auto-approve", "-input=false")):
+        sys.exit("Terraform destroy failed (see above). Run `uv run destroy` again once the cause is fixed.")
+
+    key, _ = infra.saved_cloud_key()
+    if key:
+        if infra.confluent("api-key", "delete", key, "--force").returncode == 0:
+            print(f"Deleted the Cloud API key {key}.")
+        else:
+            print(f"Could not delete the Cloud API key {key}. Delete it with `confluent api-key delete {key}`.")
+    infra.CREDENTIALS.unlink(missing_ok=True)
+    infra.TFVARS.unlink(missing_ok=True)
+    # Only the .env deploy wrote: one filled in by hand is yours.
+    if infra.ENV_FILE.exists() and infra.ENV_FILE.read_text(encoding="utf-8").startswith(infra.ENV_HEADER):
+        infra.ENV_FILE.unlink()
+    print("Everything is removed.")
+
+
+if __name__ == "__main__":
+    main()

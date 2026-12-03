@@ -8,25 +8,51 @@ the live meter feed. Feature extraction, anomaly detection, the agent and Lightn
 
 It follows the layout of Confluent's
 [quickstart-streamhouse](https://github.com/confluentinc/quickstart-streamhouse) pit-decisions lab:
-source tables are Flink DDL files, a script submits them, and a seedable simulator produces Avro
-with the schema Flink registered.
+one `uv run deploy` builds the environment from your Confluent login, source tables are Flink DDL
+files, and a seedable simulator produces Avro with the schema Flink registered. `terraform/core` is
+adapted from that repo (Apache-2.0).
 
 ## What you need
 
-- A Confluent Cloud environment with a Kafka cluster and a Flink compute pool, in the same AWS region.
-- A Flink API key, a Kafka API key and a Schema Registry API key.
-- [uv](https://docs.astral.sh/uv/).
+- A Confluent Cloud account with a payment method. Your user needs OrganizationAdmin, because deploy creates an environment.
+- [uv](https://docs.astral.sh/uv/), [Terraform](https://developer.hashicorp.com/terraform/install) and the
+  [Confluent CLI](https://docs.confluent.io/confluent-cli/current/install.html).
+
+You do not create or paste any API keys.
 
 ## Run it
 
 ```bash
-cp .env.example .env        # then fill it in
-uv run setup-tables         # creates both tables and seeds the five profiles
+confluent login             # only needed once; deploy starts it for you if you are signed out
+uv run deploy               # about 10 minutes: environment, cluster, Flink pool, keys, tables, profiles
 uv run meter-sim            # streams one morning, 05:30-10:00, in 4.5 minutes
 ```
 
-No keys yet? `uv run setup-tables --dry-run` prints the SQL to paste into a Flink SQL workspace, and
+`uv run deploy` works from your `confluent login` session:
+
+1. It creates one Cloud API key with the Confluent CLI.
+2. Terraform (`terraform/core`) uses that key to create a new environment, a Standard cluster on AWS,
+   a Flink compute pool, two service accounts and their API keys.
+3. It writes those keys to `.env`, which `setup-tables` and `meter-sim` read.
+4. It creates the tables and seeds the five house profiles.
+
+When it finishes it prints the catalog and database to select in the Flink SQL workspace. `.env`,
+`credentials.env` and the Terraform state hold secrets and are gitignored.
+
+> [!WARNING]
+> The deployment costs money while it exists (cluster, Stream Governance Advanced, Flink when
+> statements run). Run `uv run destroy` when you are done.
+
+Want to look before deploying? `uv run setup-tables --dry-run` prints the SQL, and
 `uv run meter-sim --dry-run --fast` prints the readings.
+
+<details>
+<summary>Use a cluster you already have instead</summary>
+
+Skip `uv run deploy`. Copy `.env.example` to `.env`, fill in your IDs and API keys, then run
+`uv run setup-tables` and `uv run meter-sim`.
+
+</details>
 
 Check the data in a SQL workspace:
 
@@ -38,7 +64,9 @@ FROM `meter_readings`;
 
 | Command | What it does |
 |---|---|
-| `uv run setup-tables` | Submits `sql/*.sql` in order and waits for each. Safe to run twice. |
+| `uv run deploy` | Builds everything from your Confluent login. Safe to run again. `--region` picks another AWS region. |
+| `uv run destroy` | Deletes the environment, its keys, and the local `.env`. |
+| `uv run setup-tables` | Submits `sql/*.sql` in order and waits for each. Deploy runs it; safe to run again. |
 | `uv run setup-tables --drop` | Drops both tables (with their topics and schemas) first. |
 | `uv run meter-sim --loop` | Replays the morning until Ctrl-C. |
 | `uv run meter-sim --seconds-per-minute 2` | Slower clock: a 9-minute morning. |
@@ -82,11 +110,15 @@ The houses are defined once, in `energy_guardian/households.py`. After editing a
 ## Layout
 
 ```
+terraform/core/       environment, cluster, Flink pool, service accounts, API keys
 sql/                  Flink DDL and the profile seed, run in name order
 energy_guardian/
+  deploy.py           uv run deploy
+  destroy.py          uv run destroy
+  infra.py            Confluent CLI and Terraform helpers
   households.py       the five houses: profile and what each does today
   simulator.py        uv run meter-sim
   setup_tables.py     uv run setup-tables
-  config.py           reads .env
+  config.py           reads .env (written by deploy)
 tests/                uv run pytest
 ```

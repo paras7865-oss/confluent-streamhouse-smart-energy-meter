@@ -4,6 +4,8 @@ Submits every file in ``sql/`` in name order through the Flink Statements REST A
 each one to finish. Flink's CREATE TABLE creates the Kafka topic and registers its schema, so this
 is the only setup the simulator needs.
 
+`uv run deploy` runs this for you; run it yourself to re-create the tables or after editing sql/.
+
   uv run setup-tables               # create meter_readings + household_profile, seed 5 profiles
   uv run setup-tables --dry-run     # print the statements, submit nothing
   uv run setup-tables --drop        # drop both tables (and their topics and schemas) first
@@ -26,6 +28,7 @@ from energy_guardian.households import render_seed_sql
 SEED_FILE = "03-seed-household-profile.sql"
 TABLES = ("meter_readings", "household_profile")
 FINISHED = {"COMPLETED", "FAILED", "STOPPED"}
+NEW_KEY_WAIT_SEC = 90
 
 
 def strip_leading_comments(sql: str) -> str:
@@ -73,7 +76,13 @@ class FlinkStatements:
                 },
             },
         }
-        response = requests.post(self.base, json=body, auth=self.auth, timeout=30)
+        # A key Terraform created seconds ago can be rejected until it has propagated.
+        deadline = time.time() + NEW_KEY_WAIT_SEC
+        while True:
+            response = requests.post(self.base, json=body, auth=self.auth, timeout=30)
+            if response.status_code not in (401, 403) or time.time() >= deadline:
+                break
+            time.sleep(5)
         if response.status_code >= 400:
             raise RuntimeError(f"HTTP {response.status_code}: {response.text[:600]}")
         return name
@@ -110,6 +119,20 @@ def label_for(filename: str) -> str:
     return filename.removesuffix(".sql").lower().replace("_", "-")
 
 
+def statements_to_run(drop: bool = False) -> list[tuple[str, str]]:
+    statements = sql_files()
+    if drop:
+        statements = [(f"00-drop-{table}", f"DROP TABLE IF EXISTS `{table}`") for table in TABLES] + statements
+    return statements
+
+
+def create_tables(drop: bool = False) -> bool:
+    """Submit every statement in order, stopping at the first failure. Also what `uv run deploy` calls."""
+    flink = FlinkStatements(config.load(config.FLINK_KEYS))
+    print(f"Catalog {flink.settings['CONFLUENT_ENVIRONMENT_NAME']}, database {flink.settings['CONFLUENT_CLUSTER_NAME']}")
+    return all(run(flink, label_for(filename), sql) for filename, sql in statements_to_run(drop))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create the Energy Guardian topics and tables, and seed the profiles")
     parser.add_argument("--dry-run", action="store_true", help="Print the statements without submitting them")
@@ -122,20 +145,13 @@ def main() -> None:
         print(f"Wrote sql/{SEED_FILE}")
         return
 
-    statements = sql_files()
-    if args.drop:
-        statements = [(f"00-drop-{table}", f"DROP TABLE IF EXISTS `{table}`") for table in TABLES] + statements
-
     if args.dry_run:
-        for filename, sql in statements:
+        for filename, sql in statements_to_run(args.drop):
             print(f"-- {filename}\n{sql};\n")
         return
 
-    flink = FlinkStatements(config.load(config.FLINK_KEYS))
-    print(f"Catalog {flink.settings['CONFLUENT_ENVIRONMENT_NAME']}, database {flink.settings['CONFLUENT_CLUSTER_NAME']}")
-    for filename, sql in statements:
-        if not run(flink, label_for(filename), sql):
-            sys.exit("Stopped at the first failure. Fix it and run `uv run setup-tables` again.")
+    if not create_tables(args.drop):
+        sys.exit("Stopped at the first failure. Fix it and run `uv run setup-tables` again.")
     print("Done. Start the meters with `uv run meter-sim`.")
 
 
