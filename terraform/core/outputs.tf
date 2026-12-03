@@ -5,11 +5,11 @@ output "organization_id" {
 }
 
 output "environment_id" {
-  value = confluent_environment.main.id
+  value = local.env_id
 }
 
 output "environment_name" {
-  value       = confluent_environment.main.display_name
+  value       = local.env_display_name
   description = "The Flink catalog"
 }
 
@@ -80,4 +80,9 @@ output "lightning_api_key" {
 output "lightning_api_secret" {
   value     = confluent_api_key.lightning-global.secret
   sensitive = true
+}
+
+output "existing_environment" {
+  value       = local.existing
+  description = "True when core deployed into an existing environment instead of creating one"
 }

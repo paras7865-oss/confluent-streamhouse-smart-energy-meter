@@ -14,7 +14,8 @@ adapted from that repo (Apache-2.0).
 
 ## What you need
 
-- A Confluent Cloud account with a payment method. Your user needs OrganizationAdmin, because deploy creates an environment.
+- A Confluent Cloud account with a payment method. To create a new environment your user needs
+  OrganizationAdmin; to deploy into one you already have, EnvironmentAdmin on it is enough.
 - [uv](https://docs.astral.sh/uv/), [Terraform](https://developer.hashicorp.com/terraform/install) and the
   [Confluent CLI](https://docs.confluent.io/confluent-cli/current/install.html).
 
@@ -31,8 +32,8 @@ uv run meter-sim            # streams one morning, 05:30-10:00, in 4.5 minutes
 `uv run deploy` works from your `confluent login` session:
 
 1. It creates one Cloud API key with the Confluent CLI.
-2. Terraform (`terraform/core`) uses that key to create a new environment, a Standard cluster on AWS,
-   a Flink compute pool, two service accounts and their API keys.
+2. Terraform (`terraform/core`) uses that key to create a new environment, a Standard cluster on AWS
+   (`us-east-1` by default), a Flink compute pool, two service accounts and their API keys.
 3. It writes those keys to `.env`, which `setup-tables` and `meter-sim` read.
 4. It creates the tables and seeds the five house profiles.
 
@@ -46,11 +47,28 @@ When it finishes it prints the catalog and database to select in the Flink SQL w
 Want to look before deploying? `uv run setup-tables --dry-run` prints the SQL, and
 `uv run meter-sim --dry-run --fast` prints the readings.
 
+### Deploy into an environment you already have
+
+```bash
+uv run deploy --environment env-xxxxx
+```
+
+Deploy then creates no environment and no service accounts. It adds a new cluster and Flink pool to
+your environment, and you own the API keys. Later runs of `uv run deploy` stay in that environment.
+What is different from a new environment:
+
+- The environment must already have Schema Registry (Stream Governance) enabled.
+- Flink statements run as you, not as a service account, and Confluent stops user-run statements
+  after 4 hours. Fine for a demo; resubmit them for a longer run.
+- `uv run destroy` keeps your environment and removes only the cluster, pool and keys. The table
+  schemas stay in the environment's Schema Registry.
+
 <details>
 <summary>Use a cluster you already have instead</summary>
 
-Skip `uv run deploy`. Copy `.env.example` to `.env`, fill in your IDs and API keys, then run
-`uv run setup-tables` and `uv run meter-sim`.
+Deploy always creates its own cluster. To use an existing one, skip `uv run deploy`: copy
+`.env.example` to `.env`, fill in your IDs and API keys, then run `uv run setup-tables` and
+`uv run meter-sim`.
 
 </details>
 
@@ -64,8 +82,8 @@ FROM `meter_readings`;
 
 | Command | What it does |
 |---|---|
-| `uv run deploy` | Builds everything from your Confluent login. Safe to run again. `--region` picks another AWS region. |
-| `uv run destroy` | Deletes the environment, its keys, and the local `.env`. |
+| `uv run deploy` | Builds everything from your Confluent login. Safe to run again. `--environment env-xxxxx` uses an existing environment; `--region` picks another AWS region. |
+| `uv run destroy` | Deletes what deploy created and the local `.env`. An existing environment is kept. |
 | `uv run setup-tables` | Submits `sql/*.sql` in order and waits for each. Deploy runs it; safe to run again. |
 | `uv run setup-tables --drop` | Drops both tables (with their topics and schemas) first. |
 | `uv run meter-sim --loop` | Replays the morning until Ctrl-C. |

@@ -28,3 +28,17 @@ variable "confluent_cloud_api_secret" {
   type        = string
   sensitive   = true
 }
+
+# Deploy into an environment you already have. You may be only EnvironmentAdmin there, so core
+# creates no environment, service accounts, role bindings or ACLs, and user_id owns every API key.
+variable "existing_environment_id" {
+  description = "ID of an existing Confluent environment (env-...) to deploy into. Empty (the default) creates a new environment."
+  type        = string
+  default     = ""
+}
+
+variable "user_id" {
+  description = "ID of the deploying Confluent user (u-...). Owns every API key when existing_environment_id is set."
+  type        = string
+  default     = ""
+}

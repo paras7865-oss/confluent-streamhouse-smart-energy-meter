@@ -8,6 +8,7 @@ All three files below are gitignored.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,8 @@ TFVARS = CORE / "terraform.tfvars"
 CREDENTIALS = config.ROOT / "credentials.env"  # the Cloud API key deploy created, for reuse and for destroy
 ENV_FILE = config.ROOT / ".env"  # what setup-tables and meter-sim read
 ENV_HEADER = "# Written by `uv run deploy`. Do not commit. `uv run destroy` removes it.\n"
+
+ENVIRONMENT_ID = re.compile(r"env-[a-z0-9]+")
 
 INSTALL_HINTS = {
     "confluent": "https://docs.confluent.io/confluent-cli/current/install.html",
@@ -106,8 +109,43 @@ def write_private(path: Path, text: str) -> None:
     path.chmod(0o600)
 
 
-def render_tfvars(key: str, secret: str, region: str) -> str:
-    return f'cloud_region = "{region}"\nconfluent_cloud_api_key = "{key}"\nconfluent_cloud_api_secret = "{secret}"\n'
+def render_tfvars(key: str, secret: str, region: str, environment_id: str = "", user_id: str = "") -> str:
+    """terraform.tfvars for terraform/core. environment_id and user_id are set only for an existing environment."""
+    text = f'cloud_region = "{region}"\nconfluent_cloud_api_key = "{key}"\nconfluent_cloud_api_secret = "{secret}"\n'
+    if environment_id:
+        text += f'existing_environment_id = "{environment_id}"\nuser_id = "{user_id}"\n'
+    return text
+
+
+def saved_tfvars() -> dict[str, str]:
+    """What the last deploy wrote to terraform.tfvars ({} before the first one)."""
+    if not TFVARS.exists():
+        return {}
+    return dict(re.findall(r'^(\w+)\s*=\s*"(.*)"\s*$', TFVARS.read_text(encoding="utf-8"), flags=re.MULTILINE))
+
+
+def valid_environment_id(value: str) -> bool:
+    return bool(ENVIRONMENT_ID.fullmatch(value))
+
+
+def current_user_id(environment_id: str) -> str:
+    """The signed-in user's `u-...` ID, or "" when the login cannot see that environment.
+
+    Read from the user's own role bindings, scoped to the environment: that works for someone who is
+    only EnvironmentAdmin there.
+    """
+    result = confluent("iam", "rbac", "role-binding", "list", "--current-user", "--environment", environment_id, "-o", "json")
+    if result.returncode != 0:
+        return ""
+    try:
+        rows = json.loads(result.stdout[result.stdout.index("[") :])  # the CLI can print a notice first
+    except ValueError:
+        return ""
+    for row in rows:
+        principal = row.get("principal") if isinstance(row, dict) else None
+        if isinstance(principal, str) and principal.startswith("User:"):
+            return principal.removeprefix("User:")
+    return ""
 
 
 def terraform(*args: str) -> bool:

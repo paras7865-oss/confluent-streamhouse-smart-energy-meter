@@ -21,10 +21,15 @@ FAKE_CONFLUENT = """#!/bin/sh
 echo "confluent $*" >> "$CALLS"
 case "$1 $2" in
   "environment list") exit 0 ;;
-  "api-key describe") exit 1 ;;
-  "api-key create") echo "It may take a couple of minutes for the API key to be ready."
+  "api-key describe") test -f "$CALLS.key" || exit 1 ;;
+  "api-key create") touch "$CALLS.key"
+                    echo "It may take a couple of minutes for the API key to be ready."
                     echo '{"api_key": "CLOUDKEY", "api_secret": "CLOUDSECRET"}' ;;
-  "api-key delete") exit 0 ;;
+  "api-key delete") rm -f "$CALLS.key" ;;
+  "iam rbac") case "$*" in
+                *"--environment env-mine"*) echo '[{"principal": "User:u-me", "role": "EnvironmentAdmin"}]' ;;
+                *) exit 1 ;;
+              esac ;;
   *) exit 2 ;;
 esac
 """
@@ -126,3 +131,43 @@ def test_destroy_with_nothing_deployed_does_nothing(sandbox, monkeypatch, capsys
     destroy.main()
     assert "Nothing is deployed" in capsys.readouterr().out
     assert not (sandbox / "calls.log").exists()
+
+
+def test_deploy_into_an_existing_environment(sandbox, monkeypatch, capsys):
+    monkeypatch.setattr(deploy, "create_tables", lambda: True)
+    monkeypatch.setattr(sys, "argv", ["deploy", "--yes", "--environment", "env-mine"])
+    deploy.main()
+    assert infra.saved_tfvars() == {
+        "cloud_region": "us-east-1",
+        "confluent_cloud_api_key": "CLOUDKEY",
+        "confluent_cloud_api_secret": "CLOUDSECRET",
+        "existing_environment_id": "env-mine",
+        "user_id": "u-me",
+    }
+
+    # A plain redeploy stays in that environment...
+    monkeypatch.setattr(sys, "argv", ["deploy", "--yes"])
+    deploy.main()
+    assert infra.saved_tfvars()["existing_environment_id"] == "env-mine"
+
+    # ...and moving it is refused until destroy.
+    monkeypatch.setattr(sys, "argv", ["deploy", "--yes", "--environment", "env-other"])
+    with pytest.raises(SystemExit, match="already deployed into env-mine"):
+        deploy.main()
+
+    monkeypatch.setattr(sys, "argv", ["destroy", "--yes"])
+    destroy.main()
+    assert "Your environment env-mine is kept" in capsys.readouterr().out
+
+
+def test_an_environment_the_login_cannot_see_stops_before_any_key(sandbox, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["deploy", "--yes", "--environment", "env-nope"])
+    with pytest.raises(SystemExit, match="Can't find env-nope"):
+        deploy.main()
+    assert "api-key create" not in calls(sandbox) and "terraform" not in calls(sandbox)
+
+
+def test_a_malformed_environment_id_is_refused(sandbox, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["deploy", "--yes", "--environment", "my-env"])
+    with pytest.raises(SystemExit, match="not an environment ID"):
+        deploy.main()
