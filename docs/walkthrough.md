@@ -126,6 +126,55 @@ Lightning Tables column for `household_profile` and `energy_actions`. Each takes
 minutes. They make the profiles and the agent's decisions queryable by apps and by AI agents over
 MCP, with the `LIGHTNING_*` values deploy wrote to `.env`.
 
+## Ask Claude about the grid (Real-Time Context Engine)
+
+The Real-Time Context Engine is the MCP endpoint in front of your Lightning Tables. Connect a coding
+agent to it and it can list those tables and run SQL on them, so you can question the live data in
+plain language. This is where the Lightning Tables from the previous step get used.
+
+1. Make sure Lightning Tables are enabled on `household_profile` and `energy_actions`. Adding
+   `meter_signals` and `meter_features` lets the agent explain how a decision came about.
+
+2. Install Claude Code if you don't have it (`brew install --cask claude-code` on Mac,
+   `winget install --id Anthropic.ClaudeCode -e --source winget` on Windows), then register the endpoint:
+
+    ```bash
+    uv run setup-rtce
+    ```
+
+    It tests the connection, prints the topics the agent will be able to query, and registers an MCP
+    server named `energy-guardian-rtce` for this folder. `uv run setup-rtce --check` only tests.
+
+3. Start Claude Code in this folder (`claude`), or restart it if it is open. Run `/mcp` and check
+   that `energy-guardian-rtce` shows as connected; it can take a minute.
+
+4. Ask:
+
+    ```text
+    What topics do I have access to in the Real-Time Context Engine?
+    ```
+
+    ```text
+    Which houses did the Energy Guardian agent flag this morning, and why?
+    ```
+
+    ```text
+    What is the sanctioned load for the Gupta residence, and did they go over it?
+    ```
+
+    ```text
+    How many signals did the agent ignore, compared with how many it escalated?
+    ```
+
+    ```text
+    You are the DISCOM's field operations lead. Using only live data, write the inspection
+    order for any meter suspected of tampering.
+    ```
+
+No data? Check `uv run meter-sim` has run since the pipeline was built, and that
+`uv run setup-rtce --check` lists the topic. A Lightning query returns at most 200 rows, so ask
+for filtered or recent rows rather than whole tables.
+
 ## Run it again or tear it down
 
 ```bash

@@ -25,6 +25,7 @@ destroy = "energy_guardian.destroy:main"
 setup-tables = "energy_guardian.setup_tables:main"
 pipeline = "energy_guardian.pipeline:main"
 meter-sim = "energy_guardian.simulator:main"
+setup-rtce = "energy_guardian.setup_rtce:main"
 dashboard = "energy_guardian.dashboard.app:main"
 
 [tool.hatch.build.targets.wheel]

@@ -92,6 +92,7 @@ FROM `meter_readings`;
 | `uv run setup-tables --drop` | Drops both tables (with their topics and schemas) first. |
 | `uv run pipeline` | Submits `pipeline/*.sql` in order: features, signals, model, agent, decisions. `--reset` rebuilds, `--drop` removes. |
 | `uv run dashboard` | Live dashboard at http://localhost:8002: the five houses, what Flink flagged, what the agent decided. `--mock` runs it offline with no keys. |
+| `uv run setup-rtce` | Connects Claude Code to your Lightning Tables through the Real-Time Context Engine. `--check` only tests the connection. |
 | `uv run meter-sim --loop` | Replays the morning until Ctrl-C. |
 | `uv run meter-sim --seconds-per-minute 2` | Slower clock: a 10.5-minute morning. |
 | `uv run meter-sim --seed 7` | Different noise, same scenarios. |
@@ -153,6 +154,7 @@ energy_guardian/
   households.py       the five houses: profile and what each does today
   simulator.py        uv run meter-sim
   pipeline.py         uv run pipeline
+  setup_rtce.py       uv run setup-rtce
   dashboard/          uv run dashboard (FastAPI, websocket, static page)
   setup_tables.py     uv run setup-tables
   config.py           reads .env (written by deploy)
